@@ -1,0 +1,9 @@
+{
+  "installCommand": "npm install --include=dev",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}

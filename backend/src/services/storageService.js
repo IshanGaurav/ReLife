@@ -3,10 +3,17 @@ import { Readable } from 'stream';
 
 let gfsBucket;
 
+function getBucket() {
+  if (!gfsBucket && mongoose.connection.readyState === 1 && mongoose.connection.db) {
+    gfsBucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
+      bucketName: 'uploads'
+    });
+  }
+  return gfsBucket;
+}
+
 mongoose.connection.once('open', () => {
-  gfsBucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
-    bucketName: 'uploads'
-  });
+  getBucket();
   console.log('GridFS initialized');
 });
 
@@ -17,14 +24,15 @@ mongoose.connection.once('open', () => {
 export const StorageService = {
   uploadFile: async (file) => {
     return new Promise((resolve, reject) => {
-      if (!gfsBucket) {
+      const bucket = getBucket();
+      if (!bucket) {
         return reject(new Error('GridFS is not initialized yet.'));
       }
       
       // Ensure unique filename
       const filename = `${Date.now()}-${Math.round(Math.random() * 1E9)}-${file.originalname.replace(/[^a-zA-Z0-9.]/g, '')}`;
       
-      const uploadStream = gfsBucket.openUploadStream(filename, {
+      const uploadStream = bucket.openUploadStream(filename, {
         contentType: file.mimetype
       });
       
@@ -37,25 +45,27 @@ export const StorageService = {
         .on('finish', () => resolve({
           id: uploadStream.id.toString(),
           filename: filename,
-          url: `http://localhost:5000/api/v2/images/${uploadStream.id.toString()}` // Frontend uses this URL
+          url: `/api/v2/images/${uploadStream.id.toString()}` // Frontend resolves relative path via API_ORIGIN
         }));
     });
   },
   
   getFileStream: (id) => {
-    if (!gfsBucket) {
+    const bucket = getBucket();
+    if (!bucket) {
       throw new Error('GridFS is not initialized yet.');
     }
     const objectId = new mongoose.Types.ObjectId(id);
-    return gfsBucket.openDownloadStream(objectId);
+    return bucket.openDownloadStream(objectId);
   },
 
   getFileInfo: async (id) => {
-    if (!gfsBucket) {
+    const bucket = getBucket();
+    if (!bucket) {
       throw new Error('GridFS is not initialized yet.');
     }
     const objectId = new mongoose.Types.ObjectId(id);
-    const files = await gfsBucket.find({ _id: objectId }).toArray();
+    const files = await bucket.find({ _id: objectId }).toArray();
     if (!files || files.length === 0) return null;
     return files[0];
   }
